@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Source+Serif+4:wght@400;600&family=Inter:wght@500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<title>The newest model missed my "um"s · Brandon Kelly</title>
+<meta name="description" content="Entry 005: I hand-counted every filler word in five of my practice answers and compared three transcription models. The newest one found a third of them.">
+<link rel="stylesheet" href="../assets/journal.css"></head><body>
+<header class="masthead"><div class="wrap">
+<a class="brand" href="../index.html">Brandon Kelly <span>/</span> Development Journal</a>
+<nav aria-label="Primary"><ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../entries.html">Entries</a></li>
+<li><a href="../about.html">About</a></li>
+</ul></nav></div></header>
+<main id="main"><div class="wrap">
+<article>
+<p class="kicker">Entry 005 · Project &amp; Portfolio VI, Week 1</p>
+<h1>The newest model missed my "um"s</h1>
+<p class="byline">By <strong>Brandon Kelly</strong> · <time datetime="2026-11-29">November 29, 2026</time> · Development journal</p>
+
+<p>In my last entry I said the comparison between speech-to-text services was still open, and that the decision had to come from my own count, not from either service grading itself. This week I did the count. The result changed the app.</p>
+
+<h2>The problem: the main number rested on an assumption</h2>
+<p>Interview Orbit tells you how many filler words you used: every "um" and "uh," per 100 words. In Sprint 1 I connected live transcription through Deepgram, with its filler-word setting turned on, and I picked the newest model, nova-3. I assumed newest meant best. Nobody had checked how many of my fillers it actually kept, and if it drops most of them, the app's headline number is wrong in a way that looks believable.</p>
+
+<h2>How I measured it</h2>
+<p>I recorded five practice answers, between 47 and 87 seconds each. Then I listened to every one from start to finish and tapped a key each time I heard myself say "um" or "uh." I counted <strong>73</strong>: 49 "um" and 24 "uh." That's the ground truth. Then I sent the same five files to three configurations, each with filler words enabled: Deepgram nova-3, Deepgram nova-2 and AssemblyAI. A small script counted the fillers in each transcript with the same rule every time.</p>
+
+<figure>
+<img src="../assets/interview-orbit-filler-comparison.png" width="1500" height="780" alt="Bar chart of filler words found in five practice answers. Hand count totals 73. Deepgram nova-3 found 25, Deepgram nova-2 found 61, and AssemblyAI found 62. Nova-3 is far below the hand count on every answer, while nova-2 and AssemblyAI are close to it.">
+<figcaption>My hand count against three models. The newest model, nova-3, found 25 of 73. The older nova-2 found 61, and AssemblyAI found 62.</figcaption>
+</figure>
+
+<p>The newest model was the worst by a wide margin. On one answer it found 1 filler where I'd counted 10. The older nova-2 and AssemblyAI were close to each other. nova-2 found about 79% of my fillers on average, and AssemblyAI found about 84%. That gap is roughly one filler per answer, and AssemblyAI's own count moved by one when I ran the same file twice. The real difference was speed: nova-2 came back in about 2.5 seconds and AssemblyAI in about 8.</p>
+
+<h2>The solution: switch the model, then make it hard to switch back</h2>
+<ul>
+<li><strong>Switched to nova-2.</strong> It was a one-line change in the API. I also added a test that fails if the model or the filler setting ever changes. Before trusting the test, I made sure it failed against nova-3. The decision record (ADR-004) and the full results are in the repository.</li>
+<li><strong>Labeled every number.</strong> Results now marks each value as MEASURED (counted from your transcript and recording) or GUIDELINE (a rule of thumb, not a score).</li>
+<li><strong>Warned about typed transcripts.</strong> If you type your answer instead, the app now says the filler count may be undercounted, because nobody types "um."</li>
+<li><strong>Made the guidelines depend on the question.</strong> A technical explanation runs slower and longer than a story, so Technical questions, which I added this week, get their own pace and length bands. These come from the rubric data, not numbers hidden in the code.</li>
+</ul>
+
+<figure>
+<img src="../assets/interview-orbit-labels-warning.png" width="1280" height="720" alt="Interview Orbit results for a typed answer to a Technical question. A notice says filler words may be undercounted because the transcript was typed. Each metric has a MEASURED label, and the suggestion has a GUIDELINE label explaining the 90-word guideline for technical answers.">
+<figcaption>A typed answer to a Technical question: the undercount warning, MEASURED on every number, and a GUIDELINE tip that uses the technical bands.</figcaption>
+</figure>
+
+<h2>What broke</h2>
+<p>Adding four Technical questions broke an end-to-end test that still expected eight questions. My pull request merged with green checks anyway, because CI only runs the unit and API tests. I found it by running the full browser suite before the next change, and fixed it. The lesson matches last week's: a check you don't run isn't protecting you. Running the browser tests in CI is now a task on my board.</p>
+
+<p>The sample is still small: one speaker and five answers. nova-2 still misses about one filler in five, and it over-counted once. That's why the transcript stays editable before anything is measured. Next week I'm building a self-review checklist against the rubrics, then deploying the app so anyone can try it.</p>
+
+<h2>Sources</h2>
+<ul>
+<li>Deepgram. (n.d.). <a href="https://developers.deepgram.com/docs/filler-words">Filler Words</a>. Deepgram Documentation.</li>
+<li>Deepgram. (n.d.). <a href="https://developers.deepgram.com/docs/models-languages-overview">Models &amp; Languages Overview</a>. Deepgram Documentation.</li>
+<li>AssemblyAI. (n.d.). <a href="https://www.assemblyai.com/docs/speech-to-text/pre-recorded-audio/filler-words">Filler words</a>. AssemblyAI Documentation.</li>
+<li>Nygard, M. (2011, November 15). <a href="https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions">Documenting architecture decisions</a>. Cognitect.</li>
+<li>Interview Orbit, ADR-004 and the comparison data: <a href="https://github.com/bthoreau88/interview-orbit/blob/development/docs/architecture/adr/ADR-004-speech-to-text-provider.md">github.com/bthoreau88/interview-orbit</a>.</li>
+</ul>
+</article>
+<p><a href="../entries.html">← All entries</a></p>
+</div></main>
+<footer><div class="wrap">Brandon Kelly · Full Sail University, Computer Science (AI concentration) · Project: <a href="https://github.com/bthoreau88/interview-orbit">Interview Orbit on GitHub</a></div></footer>
+</body>
+</html>
