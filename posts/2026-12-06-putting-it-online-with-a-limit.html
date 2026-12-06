@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Source+Serif+4:wght@400;600&family=Inter:wght@500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<title>Putting it online meant putting a limit on it · Brandon Kelly</title>
+<meta name="description" content="Entry 006: Interview Orbit is live. Before anyone could use it, I had to make sure a public link couldn't run up my transcription bill.">
+<link rel="stylesheet" href="../assets/journal.css"></head><body>
+<header class="masthead"><div class="wrap">
+<a class="brand" href="../index.html">Brandon Kelly <span>/</span> Development Journal</a>
+<nav aria-label="Primary"><ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../entries.html">Entries</a></li>
+<li><a href="../about.html">About</a></li>
+</ul></nav></div></header>
+<main id="main"><div class="wrap">
+<article>
+<p class="kicker">Entry 006 · Project &amp; Portfolio VI, Week 2</p>
+<h1>Putting it online meant putting a limit on it</h1>
+<p class="byline">By <strong>Brandon Kelly</strong> · <time datetime="2026-12-06">December 6, 2026</time> · Development journal</p>
+
+<p>Until this week Interview Orbit only ran on my laptop. If you wanted to see it, I had to show you. Now it has a link: <a href="https://bthoreau88.github.io/interview-orbit/">bthoreau88.github.io/interview-orbit</a>. Getting there was less about hosting and more about one question I hadn't had to ask before: what happens when someone I don't know presses the transcribe button?</p>
+
+<h2>The problem: a public button that costs me money</h2>
+<p>Live transcription goes through my own API, which sends the recording to Deepgram with my key. Deepgram charges for the audio it transcribes. On my laptop that's fine, because I'm the only user. On a public link, anyone can press the button as often as they want, and every press goes on my account. A script could do it thousands of times overnight. Before I put the API online, I needed a way to cap that and a way to turn it off without touching the code.</p>
+
+<h2>The solution: a daily limit and an off switch</h2>
+<ul>
+<li><strong>30 transcriptions per day per visitor.</strong> ASP.NET Core has rate limiting built in. I used its fixed window limiter, which allows a set number of requests in a time window and resets when the window ends (Microsoft, n.d.). My window is one day, keyed by the visitor's IP address. The 31st request gets HTTP 429, "Too Many Requests" (MDN, n.d.-b).</li>
+<li><strong>An off switch.</strong> If the bill ever looks wrong, setting <code>STT_ENABLED=false</code> on the server turns transcription off right away. The API answers 503 and never calls Deepgram.</li>
+<li><strong>The app tells you what happened.</strong> In both cases the app explains why and offers to let you type your answer instead, so you can still finish the practice.</li>
+</ul>
+<p>Both rules have API tests: one sends 31 requests and expects the last one to be refused, and one turns the switch off and expects 503. Before trusting either test, I removed the guard it checks and made sure the test failed.</p>
+
+<h2>Where it runs</h2>
+<p>The app and the API are hosted separately. The website is just files, so GitHub Pages serves it, and a GitHub Actions workflow rebuilds and publishes it every time I merge into my development branch (GitHub, n.d.). The API runs in a Docker container on Render's free plan. The Deepgram key is stored as a secret on Render, not in the repository or the image. The API only accepts browser requests from my site's address, using CORS (MDN, n.d.-a).</p>
+
+<figure>
+<img src="../assets/interview-orbit-hosted-transcript.png" width="1280" height="800" alt="Interview Orbit on the public site after transcribing a recorded answer. The source badge says Live transcription. The transcript highlights five filler words, and the feedback shows 40 words, 5 filler words (um 3, uh 2), 12.5 fillers per 100 words and an estimated pace of 151 words per minute, each labeled MEASURED.">
+<figcaption>The public site and the hosted API working together. A part of one of my own recorded answers came back in 1.6 seconds with every "um" and "uh" highlighted.</figcaption>
+</figure>
+
+<p>The free plan has a trade-off I want to be upfront about. Render spins a free service down after 15 minutes without traffic, and waking it back up takes about a minute (Render, n.d.). So the first person to transcribe after a quiet stretch waits. After that it's fast: my test came back in 1.6 seconds. For a student project with a handful of users, that's a fair trade for free hosting.</p>
+
+<h2>The other feature: checking your own answer</h2>
+<p>The app measures delivery: words, fillers and pace. It doesn't judge whether your answer was any good, and I don't want it to pretend it can. So this week I added a self-review checklist. After an answer, the app shows the rubric for that type of question, like Situation, Task, Action and Result for a behavioral question. You mark each point as present, partial or missing. Your marks are saved with the session, and you see them again when you open it from history.</p>
+
+<figure>
+<img src="../assets/interview-orbit-self-review.png" width="1280" height="800" alt="The self-review checklist for a behavioral question. Five rubric points, Answers the question, Situation, Task, Action and Result, each have Present, Partial and Missing options. The summary reads 5 of 5 marked: 2 present, 2 partial, 1 missing.">
+<figcaption>The self-review checklist. The judgment stays with the person practicing; the app just keeps track of it.</figcaption>
+</figure>
+
+<h2>What broke</h2>
+<p>The first deploy to GitHub Pages was rejected. The Pages environment only allowed deployments from the main branch, and I deploy from development, so I added development to its allowed branches. Then my local test build pointed its files at the wrong place. Git Bash on Windows had quietly turned the base path <code>/interview-orbit/</code> into a Windows folder path before Vite saw it. Turning off that conversion for the build fixed it. The workflow on GitHub was never affected, because it runs on Linux.</p>
+
+<p>The bigger lesson is still last week's. A pull request merged with green checks while a browser test was failing, because CI only runs the unit and API tests. I caught it by running the whole suite myself. That isn't good enough, so the first task of next week is running the browser tests on every pull request.</p>
+
+<h2>What's next</h2>
+<p>The per-visitor limit is keyed by IP address, so people on a shared network share the same 30. That's acceptable until the app has accounts. Next week I'm adding the browser tests to CI, starting the database layer so saved sessions can live somewhere other than one browser, and making the app installable on a phone. I'm also testing the microphone on real devices: Chrome, Edge and my Android phone.</p>
+
+<h2>Sources</h2>
+<ul>
+<li>GitHub. (n.d.). <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages">Using custom workflows with GitHub Pages</a>. GitHub Docs.</li>
+<li>Microsoft. (n.d.). <a href="https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit">Rate limiting middleware in ASP.NET Core</a>. Microsoft Learn.</li>
+<li>MDN. (n.d.-a). <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS">Cross-Origin Resource Sharing (CORS)</a>. MDN Web Docs.</li>
+<li>MDN. (n.d.-b). <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/429">429 Too Many Requests</a>. MDN Web Docs.</li>
+<li>Render. (n.d.). <a href="https://render.com/docs/free">Deploy for free</a>. Render Docs.</li>
+<li>Interview Orbit source, including the rate limit tests and the Dockerfile: <a href="https://github.com/bthoreau88/interview-orbit/tree/development">github.com/bthoreau88/interview-orbit</a>.</li>
+</ul>
+</article>
+<p><a href="../entries.html">← All entries</a></p>
+</div></main>
+<footer><div class="wrap">Brandon Kelly · Full Sail University, Computer Science (AI concentration) · Project: <a href="https://github.com/bthoreau88/interview-orbit">Interview Orbit on GitHub</a></div></footer>
+</body>
+</html>
