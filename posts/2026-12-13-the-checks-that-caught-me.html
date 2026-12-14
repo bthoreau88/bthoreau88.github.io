@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Source+Serif+4:wght@400;600&family=Inter:wght@500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<title>The checks that caught me · Brandon Kelly</title>
+<meta name="description" content="Entry 007: A database, an installable app and stricter CI for Interview Orbit, and the four mistakes the new checks caught.">
+<link rel="stylesheet" href="../assets/journal.css"></head><body>
+<header class="masthead"><div class="wrap">
+<a class="brand" href="../index.html">Brandon Kelly <span>/</span> Development Journal</a>
+<nav aria-label="Primary"><ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../entries.html">Entries</a></li>
+<li><a href="../about.html">About</a></li>
+</ul></nav></div></header>
+<main id="main"><div class="wrap">
+<article>
+<p class="kicker">Entry 007 · Project &amp; Portfolio VI, Week 3</p>
+<h1>The checks that caught me</h1>
+<p class="byline">By <strong>Brandon Kelly</strong> · <time datetime="2026-12-13">December 13, 2026</time> · Development journal</p>
+
+<p>This week Interview Orbit got three new pieces: a database layer in the API, an installable version of the app that opens without internet, and browser tests that now run on every pull request. Most of that work was building checks, and by the end of the week those checks had caught four mistakes. Three of them were mine.</p>
+
+<h2>1. A saved answer that moved eight hours</h2>
+<p>The API now has a database model for users, interview questions, practice sessions and the feedback on each one, built with Entity Framework Core. It runs on SQLite on my laptop and in tests, and on PostgreSQL for hosting. The first test saved a session at 6:00 PM UTC and read it back. It came back as 2:00 AM the next day.</p>
+<img src="../assets/interview-orbit-utc-test.png" width="1280" height="520" alt="Terminal output from dotnet test. The test A_saved_session_reads_back_with_its_analysis failed: expected 2026-12-12 18:00 UTC, actual 2026-12-13 02:00. After the fix, 17 of 17 tests passed.">
+<p>SQLite stores a date as plain text with no time zone. When .NET reads it back, it doesn't know the time was UTC, so it treats it as local time and the value shifts. In a history list sorted by date, sessions would have landed in the wrong order depending on where you live. The fix is one rule in the model: every date is saved as UTC and comes back marked as UTC, on both databases. The same tests now run in CI against a real PostgreSQL server too, and all 18 API tests pass on both.</p>
+
+<h2>2. My own architecture rule said no</h2>
+<p>In October I wrote a test that fails the build if any app code talks to the network, except the one module that sends a recording to be transcribed. This week I made the app installable on a phone. That needs a service worker, a small script that keeps a copy of the app's files so it can open offline. I put the code that builds that file list in the app folder, and my own test failed it. The test was right: that code runs when the app is built, not inside the app. It moved to its own folder, and the rule stayed strict.</p>
+<figure style="margin:1.5rem 0;text-align:center">
+<img src="../assets/interview-orbit-offline-phone.png" width="390" height="1175" style="max-width:300px;height:auto" alt="Interview Orbit on a phone-sized screen, reloaded with the network turned off. The home page loads normally. The footer says saved answers stay on this device and a recording leaves it only if you choose Transcribe my recording.">
+<figcaption>The live site at phone size, reloaded with the network off.</figcaption></figure>
+<p>Chrome now reports the live site as installable with no errors. After one visit, the app opens with no connection. Transcription is never served from that offline copy, because a stored transcript would be fake.</p>
+
+<h2>3. "Latest" wasn't supported yet</h2>
+<p>Two weeks ago a pull request merged with green checks while a browser test was failing, because CI only ran the unit and API tests. Now the browser tests run on every pull request, and they have to pass before anything merges. The first run failed before a single test started. GitHub's newest Linux image is newer than the browser test tool supports, so I pinned the job to the previous version. Then I opened a pull request with one test broken on purpose to prove the gate works.</p>
+<img src="../assets/interview-orbit-blocked-merge.png" width="1280" height="520" alt="Terminal output. The e2e check failed on pull request 28 while the API and frontend checks passed, and the merge command was refused because the base branch policy prohibits the merge.">
+
+<h2>4. A sentence that stopped being true</h2>
+<p>The app's footer said recordings are "never uploaded." That was true in October. Since live transcription shipped, it isn't: if you choose to transcribe, the recording goes to the speech service, which doesn't keep it. No test caught that, because the code was fine. The words were wrong. I found it in one of this week's screenshots and fixed the footer and the recording notice to match what the app really does.</p>
+
+<h2>What I learned</h2>
+<p>The biggest thing I learned this week is that a passing test only means something if it checks the right thing. The date bug passed every test until I wrote one that asked what time actually came back. I also learned I can't trust the words in my own app just because the code works. That footer was wrong for weeks and no test was ever going to catch it. The way I know I understand the date bug is that I can explain it without my notes. SQLite doesn't save which time zone a date is in, so it hands it back as "unknown," and .NET treats unknown as local time. That's why it was off by exactly 8 hours, the gap between UTC and Pacific time. Where I'm still weak is setting up CI from scratch on my own, so that's what I want to practice before the course ends.</p>
+
+<h2>What's next</h2>
+<p>Week 4 is the last sprint. Sessions get saved through the API instead of only in one browser, the 12 practice questions go into the database, I install the app on my own phone and test it offline, and I finish the final presentation. I also updated the design document this week, since it still described the October version with no server. It now has a decision record for why the app is hosted on GitHub Pages and Render.</p>
+
+<h2>Sources</h2>
+<ul>
+<li>Microsoft. (n.d.-a). <a href="https://learn.microsoft.com/en-us/ef/core/providers/sqlite/limitations">SQLite database provider: limitations</a>. Microsoft Learn.</li>
+<li>Microsoft. (n.d.-b). <a href="https://learn.microsoft.com/en-us/ef/core/modeling/value-conversions">Value conversions</a>. Microsoft Learn.</li>
+<li>MDN. (n.d.). <a href="https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable">Making PWAs installable</a>. MDN Web Docs.</li>
+<li>GitHub. (n.d.). <a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">About protected branches</a>. GitHub Docs.</li>
+<li>Playwright. (n.d.). <a href="https://playwright.dev/docs/ci">Continuous integration</a>. Playwright Docs.</li>
+<li>Interview Orbit source and pull requests #24–#30: <a href="https://github.com/bthoreau88/interview-orbit">github.com/bthoreau88/interview-orbit</a>. Live app: <a href="https://bthoreau88.github.io/interview-orbit/">bthoreau88.github.io/interview-orbit</a>.</li>
+</ul>
+</article>
+<p><a href="../entries.html">← All entries</a></p>
+</div></main>
+<footer><div class="wrap">Brandon Kelly · Full Sail University, Computer Science (AI concentration) · Project: <a href="https://github.com/bthoreau88/interview-orbit">Interview Orbit on GitHub</a></div></footer>
+</body>
+</html>
